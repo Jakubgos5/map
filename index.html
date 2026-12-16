@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa świata</title>
+<style>
+:root{--sea:#0b2233;--land:#86a995;--landh:#b7d4a8;--grid:#1b4058;--ink:#e8f0f4;--acc:#ffb000}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--sea);color:var(--ink);font-family:Georgia,"Times New Roman",serif}
+#wrap{position:relative;height:100%;overflow:hidden}
+svg{width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+svg.drag{cursor:grabbing}
+.land{fill:var(--land);stroke:#0b2233;stroke-width:.6;vector-effect:non-scaling-stroke;transition:fill .15s}
+.land:hover{fill:var(--landh)}
+.bd{fill:none;stroke:#2e5744;stroke-width:1;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.mc{fill:var(--land);stroke:#2e5744;stroke-width:1;vector-effect:non-scaling-stroke}
+.lake{fill:var(--sea);stroke:#3f7ea3;stroke-width:1;vector-effect:non-scaling-stroke}
+.wn{fill:#8fc3e0;text-anchor:middle;pointer-events:none;font-style:italic}
+.oc{letter-spacing:.25em;opacity:.7}
+.cn{fill:#0e2a1c;text-anchor:middle;pointer-events:none;paint-order:stroke;stroke:#cfe3c4;stroke-width:.2;opacity:.85}
+.grid{stroke:var(--grid);fill:none;stroke-width:1;vector-effect:non-scaling-stroke}
+.eq{stroke:#2c6382;stroke-dasharray:6 4}
+.city{fill:var(--ink);stroke:var(--sea);stroke-width:1;vector-effect:non-scaling-stroke;cursor:pointer}
+.city.pl{fill:var(--acc)}
+.lbl{fill:#e8f0f4;font-family:Georgia,serif;pointer-events:none;paint-order:stroke;stroke:#0b2233;stroke-width:.25}
+.cont{fill:#0b2233;opacity:.55;font-style:italic;letter-spacing:.3em;pointer-events:none}
+#ui{position:absolute;top:12px;left:12px;display:flex;gap:6px}
+button{width:38px;height:38px;border:1px solid #2c6382;background:#0e2d42;color:var(--ink);font:20px Georgia;border-radius:6px;cursor:pointer}
+button:hover{background:#15405c}button:focus-visible{outline:2px solid var(--acc)}
+#info{position:absolute;left:12px;bottom:12px;background:#0e2d42ee;border:1px solid #2c6382;border-radius:6px;padding:8px 12px;font-size:14px;line-height:1.4;max-width:calc(100% - 24px)}
+#info b{color:var(--acc);font-weight:normal}
+.land,.mc,.bd{cursor:pointer}
+#pop{position:absolute;top:12px;right:12px;width:min(420px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;background:#0e2d42f5;border:1px solid #2c6382;border-radius:10px;box-shadow:0 8px 30px #0008;display:none;z-index:5;font-size:14px;line-height:1.45}
+#pop.open{display:block}
+#pop header{display:flex;gap:12px;align-items:center;padding:14px 14px 10px;border-bottom:1px solid #1b4058}
+#pop header img{width:64px;height:auto;max-height:48px;object-fit:contain;border:1px solid #2c6382;border-radius:3px;background:#0b2233}
+#pop h2{margin:0;font-size:20px;font-weight:normal;color:var(--acc)}
+#pop .off{font-size:12px;opacity:.7}
+#pop .x{position:absolute;top:8px;right:8px;width:32px;height:32px;font-size:18px;line-height:1;padding:0}
+#pop header>div{padding-right:34px}
+#pop .bd2{padding:12px 14px 14px}
+#pop p{margin:0 0 12px}
+#pop dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0}
+#pop dt{opacity:.65}
+#pop dd{margin:0;word-break:break-word}
+#pop .src{margin-top:12px;font-size:11.5px;opacity:.6}
+#pop a{color:#8fc3e0}
+#pop .msg{padding:18px 14px}
+#pop .msg button{width:auto;padding:0 14px;font-size:14px;margin-top:10px}
+</style>
+</head>
+<body>
+<div id="wrap">
+<svg id="map" viewBox="0 0 360 180" role="img" aria-label="Mapa świata"></svg>
+<div id="ui">
+<button id="zin" aria-label="Przybliż">+</button>
+<button id="zout" aria-label="Oddal">−</button>
+<button id="home" aria-label="Widok całego świata">⌂</button>
+</div>
+<div id="info">Przeciągnij mapę, powiększaj kółkiem, szczypnięciem lub dwukrotnym kliknięciem. Kliknij kraj, aby zobaczyć informacje, lub miasto.</div>
+<div id="pop" role="dialog" aria-live="polite" aria-label="Informacje o kraju"><button class="x" id="popX" aria-label="Zamknij">×</button><div id="popBody"></div></div>
+</div>
+<script>
+// Kontury w formacie [długość, szerokość geograficzna]; uproszczone.
+const P={
+"Ameryka Północna":[[-168,66],[-162,70],[-156,71.5],[-141,69.6],[-128,70],[-115,68],[-95,72],[-85,69],[-82,66],[-93,62],[-94,58],[-90,57],[-82,55],[-79,52],[-78,58],[-77,62],[-72,61],[-65,60],[-61,56],[-56,52],[-60,47],[-66,45],[-70,43],[-70,41.5],[-74,40],[-76,37],[-76,35],[-81,31],[-80,26],[-81,25],[-83,29],[-85,30],[-89,30],[-94,29.5],[-97,26],[-97.5,22],[-95,18.5],[-91,19],[-90.5,21],[-87,21.5],[-88,16],[-84,15.5],[-83,11],[-79.5,9.5],[-77.5,8.5],[-78,7.5],[-80,7.5],[-83.5,8.5],[-86,11],[-87.5,13],[-92,14.5],[-96,15.8],[-105,19.5],[-105.5,22.5],[-109,26],[-112.5,31],[-114.8,31.5],[-112,27],[-110,23],[-109.5,23],[-112,25],[-115,29],[-117,32.5],[-120.5,34.5],[-122.5,37.5],[-124,40.5],[-124.5,46],[-124.5,48.5],[-123,49],[-128,51],[-130,55],[-134,58],[-140,60],[-147,61],[-152,59],[-158,57],[-162,55],[-158,58.5],[-162,60],[-165,62],[-161,64.5],[-168,65.5]],
+"Grenlandia":[[-73,78],[-60,82],[-30,83.5],[-20,80],[-19,75],[-22,70],[-32,68],[-42,60],[-48,61],[-53,66],[-56,70],[-60,76],[-68,76.5]],
+"Ameryka Południowa":[[-77.5,8.5],[-72,12],[-64,10.5],[-60,8.5],[-52,5],[-50,0],[-44,-2.5],[-35,-5],[-35,-9],[-39,-14],[-39,-18],[-41,-22],[-45,-23.5],[-48.5,-26],[-48.5,-28.5],[-52,-33],[-55,-35],[-58,-34.5],[-57,-38],[-62,-39],[-65,-42],[-64,-46],[-67.5,-46],[-66,-48],[-69,-51],[-68.5,-53],[-71,-54],[-74,-52],[-75,-47],[-73.5,-40],[-73.5,-37],[-71.5,-30],[-70.5,-20],[-70.3,-18.3],[-75,-15],[-79,-8],[-81,-5],[-80,-2],[-80,1],[-78.5,2],[-77.5,4],[-77.3,7]],
+"Afryka":[[-17,21],[-13,27.5],[-10,29.5],[-9.5,32],[-6,35.8],[-2,35.1],[3,36.8],[10,37.3],[11,33.5],[15,32.3],[20,30.5],[20,32.5],[25,31.8],[32,31.2],[34,28],[35.5,24],[37.2,21],[39,16],[43,12.5],[51.2,11.8],[48,5],[41,-1.5],[39,-5],[40.5,-10.5],[40.5,-15],[35,-20],[35.5,-24],[32.8,-26],[32.5,-29],[28,-33],[22,-34],[18.5,-34.2],[17.5,-30],[15,-26],[11.8,-17],[13.5,-12],[12,-5],[9,-1],[9.5,4],[4.5,6],[-2,4.8],[-8,4.5],[-12,7.5],[-15,11],[-17,14.7]],
+"Madagaskar":[[44,-25],[47,-25],[50,-15.5],[49.5,-12],[47,-15],[44,-20]],
+"Eurazja":[[-9,37],[-9,43],[-2,43.5],[-1.5,46],[-4.5,48.5],[-1.5,48.8],[2,51],[4.5,52.5],[8.5,54],[8,57],[10.5,57.7],[10.5,54.5],[14,54],[19,54.5],[21,57],[24,57],[24,59.5],[30,60],[22,60.5],[21.5,63],[25,65.5],[22,65.8],[17.5,62],[19,59.5],[16.5,57],[13,55.5],[11,59],[8,58],[5,59],[5,62],[14,67],[20,70],[28,71],[33,69.5],[41,67],[34,66],[40,64.5],[44,66],[44,68.5],[54,68.5],[60,69],[68,68.5],[69,73],[80,73.5],[87,75],[100,77],[105,77.5],[113,74],[128,73],[140,72.5],[150,71.5],[160,69.5],[170,70],[180,68.8],[180,65],[177,64.5],[179,62.5],[170,60],[163,58],[162,55],[156,51],[156,57],[160,61],[155,59.5],[143,59.2],[135,55],[141,53],[140,48],[135,43.5],[131,42.5],[129.5,40.5],[129.3,36],[126.5,34.5],[126,37],[125,39.5],[121.5,39],[122,40.5],[118,39],[119,37],[122.5,37],[120,35],[121.5,31.5],[122,29.5],[119,25],[114,22],[110,21],[108,21.5],[106,19.5],[109,15],[109,11.5],[105,8.7],[104.5,10.5],[100.5,13.5],[99,10],[100.5,6.5],[103.5,1.5],[101,2.5],[98.5,8],[98,15],[94.5,16.5],[94,19],[92,21],[90,22],[87,21.5],[84.5,19],[80.2,15.5],[80,10],[77.5,8],[76,10],[73.5,16],[72.8,21],[70,21],[67,24.5],[61.5,25.2],[57,25.7],[56.5,27],[52,27.5],[50,30],[48.5,30],[50,26.5],[51.5,24.5],[54,24.2],[56,26],[56.5,24.5],[59.5,22.5],[57.5,19],[52,16.5],[45,12.8],[43.5,13],[42.5,16],[39,21.5],[35,28],[34.8,29.5],[34.3,31.3],[35.5,34],[36,36.5],[32,36.2],[28,36.7],[27,38.5],[26.2,40],[29,41],[31,41.1],[36,41.7],[41.5,41.5],[41.6,43],[37.5,45],[38,47],[35,45.5],[33.5,44.5],[32.5,46],[30.5,46.5],[28.7,44],[28,42],[26,40.8],[23.5,40.2],[24,38],[22,37],[21.5,38.5],[19.5,41.5],[16,43.5],[13.5,45.5],[12.3,45],[12.5,44],[14,42],[16,41.8],[18.5,40],[15.7,38],[16,40],[12,42],[10.5,43.5],[8.5,44.3],[6,43.2],[3.2,43],[0,40],[-0.5,38.5],[-2,36.7],[-5.5,36]],
+"Wielka Brytania":[[-5.5,50],[1.5,51],[1.7,52.7],[-0.5,54],[-2,56],[-2,57.6],[-4,58.6],[-6,58],[-5.5,56],[-5,54.8],[-3,54],[-4.5,53],[-4.5,52],[-5.2,51.7],[-3,51.4]],
+"Irlandia":[[-10,52],[-6,52],[-6,54.5],[-8,55.2],[-10,54]],
+"Islandia":[[-24,65.5],[-22,66.4],[-15,66.3],[-13.5,65],[-18,63.4],[-22.5,63.8]],
+"Honsiu":[[130.9,33.9],[135,34.7],[136,33.5],[139,35],[141,38],[142,40.5],[140,41],[139.8,39],[137,37],[135.5,35.7],[132,35.4]],
+"Hokkaido":[[140,42],[141.5,45.4],[145.5,43.3],[143,42]],
+"Kiusiu":[[130,31.5],[131.5,31.5],[131.8,33.5],[130,33.5]],
+"Sri Lanka":[[80,9.8],[81.8,7.5],[81,6],[80,6.2]],
+"Tajwan":[[120.2,23],[121.5,25],[122,24.5],[121,22]],
+"Luzon":[[120,18.5],[122.2,18.5],[121.5,14],[124,13],[120.5,14]],
+"Mindanao":[[122,7],[125.5,9.5],[126.5,7],[125.5,5.8],[123,7.5]],
+"Sumatra":[[95.3,5.5],[98,4],[104,-1],[106,-3],[105.8,-5.8],[102,-4],[98.5,1],[96,3]],
+"Jawa":[[105.2,-6.8],[108,-6.2],[114.5,-7.7],[114.5,-8.7],[106,-7.5]],
+"Borneo":[[109,1.5],[111,2],[114,4.5],[117,7],[119,5],[118,1],[116.5,-3.5],[114,-4],[110,-3],[109,-1]],
+"Celebes":[[119.5,-5],[120.5,-3],[119.8,0.5],[121,1],[125,1.5],[123,-0.8],[121,-1.5],[122.5,-4.5],[121,-3]],
+"Nowa Gwinea":[[131,-0.8],[135,-3.5],[138,-1.7],[145,-4.5],[147.5,-6],[150.5,-10.5],[147,-10],[143,-9],[141,-9.2],[138,-8.3],[137.5,-5],[133,-4]],
+"Australia":[[113,-22],[114,-26],[115,-34],[118,-35],[123,-34],[129,-31.7],[135,-34.8],[138,-35.5],[140,-38],[146,-39],[150,-37.5],[153,-31],[153.5,-27],[150,-22.5],[146,-19],[145.5,-15],[143.5,-14],[142.5,-10.8],[141.5,-13],[141,-17],[137,-16],[136.5,-12],[132,-11.3],[130,-12.5],[129,-15],[125,-14.5],[122,-18],[117,-20.5]],
+"Tasmania":[[145,-40.8],[148.3,-41],[147.5,-43.5],[146,-43.5]],
+"Wyspa Północna (Nowa Zelandia)":[[172.7,-34.5],[175,-37],[178.5,-37.7],[176,-41.5],[174.5,-41.2],[175.5,-39.5],[173.8,-39.2]],
+"Wyspa Południowa (Nowa Zelandia)":[[172.7,-40.5],[174.3,-41.7],[172.5,-43.8],[170.5,-46.5],[166.5,-46],[168,-44],[171,-42.5]],
+"Ziemia Baffina":[[-80,73.5],[-68,70],[-62,67],[-65,63],[-72,64],[-78,65],[-74,68],[-85,70]],
+"Wyspa Wiktorii":[[-118,72],[-105,73],[-101,69.5],[-112,68.5],[-118,69.5]],
+"Wyspa Ellesmere’a":[[-90,76],[-75,79],[-62,82],[-80,83],[-92,81]],
+"Kuba":[[-85,22],[-82,23.2],[-77,21.5],[-74.2,20.2],[-78,20.5],[-82,22]],
+"Haiti":[[-74.4,18.5],[-72,19.8],[-69,19.2],[-68.4,18.5],[-71.5,17.8]],
+"Nowa Fundlandia":[[-59.3,47.7],[-56,51.5],[-53,47],[-55,46.8]],
+"Spitsbergen":[[11,78.5],[16,80],[27,80],[22,77],[16,76.7]],
+"Nowa Ziemia":[[52,71],[56,73.5],[68,77],[60,75],[55,71]],
+"Antarktyda":[[-180,-84],[-180,-78],[-155,-78],[-130,-74],[-100,-73.5],[-75,-73],[-68,-70],[-62,-65],[-58,-63.5],[-62,-71],[-58,-75.5],[-30,-78],[-10,-71],[20,-70],[40,-68],[70,-68],[90,-66],[110,-66],[135,-66],[150,-69],[165,-70],[175,-78],[180,-78],[180,-84]]
+};
+const CITIES=[["Warszawa",21,52.2,"pl"],["Londyn",-0.1,51.5],["Paryż",2.35,48.85],["Berlin",13.4,52.5],["Madryt",-3.7,40.4],["Rzym",12.5,41.9],["Moskwa",37.6,55.75],["Stambuł",29,41],["Kair",31.2,30],["Lagos",3.4,6.5],["Nairobi",36.8,-1.3],["Kapsztad",18.4,-33.9],["Dubaj",55.3,25.2],["Delhi",77.2,28.6],["Bangkok",100.5,13.75],["Pekin",116.4,39.9],["Tokio",139.7,35.7],["Singapur",103.8,1.35],["Sydney",151.2,-33.9],["Auckland",174.8,-36.85],["Nowy Jork",-74,40.7],["Los Angeles",-118.2,34],["Meksyk",-99.1,19.4],["Bogota",-74.1,4.7],["Lima",-77,-12],["São Paulo",-46.6,-23.5],["Buenos Aires",-58.4,-34.6],["Reykjavik",-21.9,64.1]];
+const CONT=[["AMERYKA PÓŁNOCNA",-100,45],["AMERYKA POŁUDNIOWA",-58,-14],["AFRYKA",20,5],["EUROPA",15,49],["AZJA",90,48],["AUSTRALIA",134,-25],["ANTARKTYDA",20,-78]];
+const NS="http://www.w3.org/2000/svg",svg=document.getElementById("map"),info=document.getElementById("info");
+const el=(n,a={},p=svg)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e};
+const X=l=>l+180,Y=l=>90-l;
+// siatka
+const g=el("g");
+for(let lon=-180;lon<=180;lon+=30)el("line",{x1:X(lon),x2:X(lon),y1:0,y2:180,class:"grid"},g);
+for(let lat=-90;lat<=90;lat+=30)el("line",{x1:0,x2:360,y1:Y(lat),y2:Y(lat),class:"grid"+(lat==0?" eq":"")},g);
+// lądy
+const lg=el("g");
+for(const n in P){const p=el("polygon",{points:P[n].map(c=>X(c[0])+","+Y(c[1])).join(" "),class:"land"},lg);
+ p.addEventListener("mouseenter",()=>info.innerHTML="<b>"+n+"</b>");}
+
+// Granice państw: ręcznie odrysowane, uproszczone polilinie [lon,lat]
+const BD=`-123,49 -95,49 -95,49.4 -89,48 -84.5,46.5 -83,46 -82.5,45 -83,42 -79,43 -76,44 -75,45 -71.5,45 -70,46.5 -67.8,47 -67.8,45.7 -67,44.8;-141,69.6 -141,60.3 -139,60 -135,59.5 -130,55.8;-117.1,32.5 -114.8,32.5 -111,31.3 -108.2,31.3 -108.2,31.8 -106.5,31.8 -104.5,29.6 -103,29 -101,29.8 -99.5,27.5 -97.2,25.9;-92.2,14.5 -92.2,16 -91,17.8 -89.2,17.8 -88.3,18.5;-90,13.7 -89.2,14.4 -89,15.9 -88.2,15.8;-87.3,13 -86,13.8 -84.9,14.8 -83.2,15;-85.7,11.1 -84.7,11 -83.7,10.9;-82.9,9.6 -82.6,9.5 -82.9,8.3;-77.3,8.6 -77.5,7.2;
+-72.4,11.2 -72.5,9 -71.8,7 -70.2,6.9 -67.5,6.2 -67.5,4.2 -66.9,1.2;-61.5,8.5 -60.7,6.7 -60.2,5.2;-57.2,6 -58,4 -57.3,2;-54,5.8 -54.4,2.2;-60,5 -59.8,1.5 -57.5,2;-69.5,1.3 -69.9,-4.2 -70.8,-6.5 -73.3,-7.4 -73,-9.5 -72,-10 -70.5,-11 -69.5,-10.9;-69.5,-10.9 -65,-9.8 -60,-13 -58,-16 -58,-17.5 -57.5,-19.5 -58,-20;-58,-20 -55.8,-22.2 -54.5,-25.5;-54.5,-25.5 -53.8,-27.2 -56,-28.2 -57.6,-30.2 -53.4,-33.7;-80.3,-3.4 -78.7,-4.5 -77.8,-3 -75.3,-1.4 -75.3,-0.1;-78.8,1.4 -77.4,0.4 -75.3,-0.1;-69.5,-10.9 -69,-13 -69,-15.2 -69.4,-17.5 -69.1,-18.3;-69.1,-18.3 -68.3,-21 -67.2,-22.8;-67.2,-22.8 -64.5,-22 -62.3,-22.3 -58,-20;-67.2,-22.8 -68.5,-26.5 -70,-31 -70.5,-35 -71.5,-40 -72,-45 -72.5,-49 -72,-51.5 -69,-52.3 -68.5,-52.5;-62.3,-22.3 -61,-24.5 -58.5,-25.5 -57.6,-25.3;-70.4,-18.3 -69.5,-17.5;
+-1.8,43.4 0,42.7 3.1,42.4;-8.8,42 -7,41.9 -6.9,41 -7.2,39.5 -7.4,38 -7.4,37.2;2.55,51.07 3.3,50.5 4.2,49.95 5.8,49.5 6.4,49.5 8.2,49 7.6,47.6 6.1,46.2 7,45.9 6.8,45.1 7.5,43.8;7.6,47.6 9.5,47.6 10.4,46.9 9,45.8 7,45.9;9.5,47.5 10.4,47.5 12,47.6 13,47.5 13.8,48.8 12.5,49.5 12.1,50.3 12.5,50.3 14.3,50.9 15,51 14.7,51 14.7,52.1 14.4,52.9 14.2,53.9;10.4,46.9 12.2,47 13.7,46.5 13.6,45.6;7,53.3 7.1,52.2 6,51.8 6,50.8;3.4,51.4 4.9,51.4 5.9,50.8;9.4,54.8 9.9,54.8;8,54.8 9.4,54.8;
+15,51 16.5,50.3 17.7,50.1 18.8,49.5 20,49.4 22.5,49.1 23.5,50.4 24,50.8 23.5,52 23.6,52.9 23.9,53.9 23.5,54.2 22.8,54.4 19.8,54.4;18.8,49.5 17.7,48.9 16.9,48.6 16,48.8 14.7,48.6 13.8,48.8;16.9,48.6 17,47.7 16.4,46.9 15.5,46.7 13.7,46.5;16.9,48.6 18.8,47.8 20.5,48.5 22.5,48.4 22.1,48.4 22.5,49.1;22.1,48.4 22.9,47.9 21.7,46.7 20.3,46.1 18.8,45.9 17,46 16.4,46.5;22.9,47.9 24.5,47.9 26.5,48.2 27.5,47.9 28.2,46.5 28.5,45.5 29.5,45.4;26.6,48.3 28.5,48.1 29.5,46.5 30,46.4;20.3,46.1 21.4,45.2 22.7,44.5 22.7,44.2 24,43.7 26,44 28.5,43.7;22.7,44.2 22.4,43.1 22.9,42.2 23.5,41.4 26.2,41.7 26.3,40.9;26.3,41.7 28,42;13.6,45.6 14.5,45.5 15.7,45.8 16.4,46.5;17,46 18.8,45.9 19,44.9 17.8,45.1 16.5,45.2 15.8,45.2 15.7,44.6 16.1,44 17.5,42.9;19,44.9 19.4,44.2 19.2,43.5 18.5,42.5;19.4,42.1 20.6,41.9 20.9,40.5 20.1,39.7;20.6,40.8 22.7,41.3 23.5,41.4;21.4,42.2 22.4,42.3 22.9,42.2;
+11.2,59 12.4,60 12.2,61 12.5,62 12,64 14,65.5 15,66.5 17,68 19,69.1 20.5,69.1 24,68.7 25,68.6 28.5,69 28.9,69.1 30.8,69.8;24.1,65.8 23.5,66.4 23.7,67.5 22.5,68.7 20.5,69.1;28.9,69.1 29,68 30,67.7 29.2,66.8 30,65 29.5,64.4 30.5,63 31.5,62.8 28.2,60.6;24.3,57.9 27.3,57.5 27.8,58.8 28,59.4;21.1,56.1 22.5,56.4 24.9,56.4 26.6,55.7 28.2,56.2 29.5,55.7 30.8,54.7 31.2,53.5 31.8,52.1;27.3,57.5 28.2,56.2;26.6,55.7 25.5,54.2 23.5,54.2;22.8,54.4 21.3,55.2 21.1,56.1;24,51.6 26,51.8 28,51.5 30.5,51.4 31.8,52.1 34,52.5 35.5,51.5 37.5,50.5 40,49.7 40.1,48.9 39.7,47.8 38.2,47.1;-8,54.5 -7.3,54.1 -6.3,54.05;
+40.1,43.5 43.8,42.5 46.5,41.9 48.5,41.8;47,46 48,50 51.5,51.6 55,50.5 61,51 61.5,53.2 65,54.3 69,55.4 74,55 76,54 80,51 87,49.2 90,50.5 98,50 100,51.5 107,50 115,50 117,49.7 120,53.2 126,53.2 130,49 133,48 135,48.3 134,45 131,43 130.7,42.3;74,40 80.3,42.2 80.5,45 83,47 85,47 87,49.2;55,41.3 56,45 58,45.5 61,44 62,43.5 66,43 68,41 70.5,41.5 71,42.8 75,42.9 80.2,42.7;53,42 55,41.3 57,42 59,42 61,41.4 62,39 64,38 65,37.5 67.8,37.2 71.5,37.9 74.8,37.2 77,35.5;53.9,37.3 56,38 60,36.6 61.2,35.6 62.5,36.6 62.5,37.5 65,37.5;74.8,37.2 75,39 75,40.5 80.2,42.7;71.5,37.4 71,36 70.5,34.5 69.5,33 69,31.5 66.5,29.8 62.5,29.4 61.5,28 61.6,25.2;61.2,35.6 60.8,33 61.2,31.5 62.5,29.4;74.5,34.9 75,32.5 74.5,31 72,28 70.5,27.5 69.5,25.5 68.2,23.7;
+48,30 46,32.5 45.5,34 44.8,36.3 44.3,37.2 44.8,39.5 44.5,40 46.5,38.8 48.8,38.4;44.8,37.2 42.4,37.1 40.6,37.1 38.2,36.9 36.7,36.8;42.4,37.1 41,34.5 38.8,33.4 39,32 42,31 44,29.1 46.5,29.1 47.7,29;36,29.5 37,31.5 39,32;43,17.5 45,17.4 47,16.9 52,16.5;52,19 55,20 55,22 52.5,22.9 51.6,24.2;41.5,41.5 43.5,41.2;34.3,31.3 34.9,29.5;
+25,31.7 25,22 36.9,22;11.5,33.2 10,30.2 9.5,30 9.9,27 9.5,26.5 11.9,23.5 15,23.5 24,19.5 25,20 25,22;11.9,23.5 5.5,19.5 4,19.2 1,21 -3,23 -4.8,25 -8.7,27.3 -8.7,27.7 -3.5,30.5 -1.7,32.1 -1.7,35.1;-4.8,25 -6,24.9 -12,15 -12.2,14.5 -16.5,16.2;-12,12.4 -12.2,14.5;4,19.2 4.2,16.5 1,15 0.3,15 -3,13.8 -4.5,12.7 -5.5,10.3 -7.5,8.5 -8.5,7 -8.5,4.4;15,23.5 15.5,20 15.3,17.5 13.5,13.7 9.5,13.5 7,13 3.6,11.6 2.7,6.4;24,19.5 22.5,15.5 22,13 22,10.5 24,9.5 27,9.6 34,9.5;36.5,18 37.5,15.5 36.7,14.5 40,13.5 42.4,12.5;42.4,12.5 43,9 44,8 47.9,8;34,4.2 38,3.5 41,3.9 41,-1.6;34,4.2 34.2,1.1 34,-1 37.6,-3.3 39.2,-4.7;8.5,4.8 9.5,6.5 12.5,7.5 13.8,11 14.5,12.5;14.5,12.5 15.2,10 15,8 15.2,7.6 14.6,6.2 14.5,5.5 15.5,4 16.2,2.2 16,2;16.2,2.2 16.5,3.2 17.7,3.7 18.5,3.5;18.5,3.5 18,2 17.7,0 17.4,-1 16.5,-2.5 15.3,-4.3 14,-4.9 12.2,-5.3;27,4.5 31,3.7 30.5,2 29.7,0.5 30.5,-1 29.4,-4.4 30.8,-8.4 33,-9.5;31,3.7 27,4.5 22.5,4.5 18.5,3.5;16.2,-4 17.7,-4 18.6,-3;12.2,-6 16.8,-7.5 20,-7.5 22,-11 28.5,-12.2 30,-8.2;22,-11 22,-13 22,-17.5 23.3,-17.5;11.8,-17.2 20,-17.4 20,-22 20,-25 17,-28.5;20,-25 25,-25 26,-24.7 27.5,-23.3 31.5,-22.4;27.5,-23.3 29.5,-22.2 31.3,-22.4 32.5,-21.2 33,-18 30,-15.7 28.9,-16.5 25.2,-17.8;33,-9.5 32,-13 33,-14;40.5,-10.5 36,-11.5 34.5,-10;9.5,2 12,2.3 14,2.2 16,2;9.7,2.2 11.3,1;-3,5 -2.8,9 -2.8,11 -0.3,11.1 0.5,9 1.2,6;
+78.7,31.5 80.2,30 81.3,30.2 88.9,27.3 91.5,27.8 92.5,28 96,29 97.4,28.2 97.3,27.5 98.7,26 97.5,24.7 98.5,24 99.5,23 101,21.8 102.2,22.5 104,22.8 106.7,22 108,21.5;102.2,22.5 103.5,20.5 105.1,18 107.5,16.5 106.5,14.5 107.5,14.5;100.1,20.3 101.1,17.5 102.8,17.8 105.5,15.5 105.2,14.3 102.8,14.1 102.3,12.3;105.2,14.3 106.5,14.5 107.5,12.5 106,10.7 105,10;100.1,20.3 98.7,18 98,16 98.6,13 98.5,10;97.3,27.5 96,27.2 94.5,24.5 92.5,22 91.5,24 89,26 88.2,26.5;88.1,26.4 84,27.3 81.5,28.6 80.2,29.6;100.2,6.5 101.5,5.8;87.8,49.2 91,45.5 96,42.8 105,41.6 111,43.5 116,45.5 117,49.7;124.3,40 126.5,41.7 129.5,42.9 130.7,42.3;126.5,37.8 128.3,38.6;109.6,1.8 112.5,1.5 115,2.3 116,4.3 117.7,4.2;141,-2.6 141,-9.1;-71.7,19.9 -71.8,18.9 -71.7,17.9;-68.6,-52.6 -68.6,-55;-66.9,1.2 -69.5,1.3;-66.9,1.2 -65,1.2 -64,2.5 -62.7,4 -60.7,5.2 -60.2,5.2;-70,-4.2 -71,-3 -73,-2.5 -75.3,-1.4;-57.6,-30.2 -58.1,-31.5 -58.3,-33 -58.4,-34;-89.2,17.8 -89.1,16.5 -88.9,15.9;-89.2,14.4 -88.5,13.95 -87.8,13.9 -87.7,13.4;43.5,41.1 44.8,41.3 45,41.3 45.9,40.2 46.5,39.6 46.5,38.8;45,41.3 46.5,41.9;43.5,41.1 43.6,40.1 44.8,39.7;35.9,34.6 36.5,34.2 36.4,33.8 35.9,33.4 35.8,33.2;35.1,33.1 35.6,33.3 35.8,33.2;35.6,32.7 36.6,32.4 37,32.7 38.8,33.4;35.6,32.7 35.5,31.5 35.3,30.2 34.9,29.5 36,29.5;55,22 55.7,22.7 56,24.1 56.3,24.9;67.8,37.2 68.5,38.4 67.8,39 69,40 70.5,40.2 71.3,40.2 70.7,40 71.5,39.6 73.5,39.5 75,40.5;70.5,41.5 71.3,40.9 71.3,40.2;77,35.5 78.8,34.4 79,33 78.7,31.5;88.8,27.3 89.5,26.7 91.7,26.8 92.1,27.8;88.2,26.5 88.6,24.8 88.9,24.2 88.7,22.3;-8.7,27.7 -13,27.7;-8.7,27.3 -8.7,26 -12,26 -12,23.5 -13.1,23.3 -13.1,21.3 -17,21.3;8.6,37.1 8.5,36 8.3,35.5 7.5,34.5 8.2,33 9.2,32.3 9.5,30.3;-13.7,12.7 -12,12.4;-16.7,12.4 -15.3,12.7 -13.7,12.7 -14.3,11.5 -15,11;-16.8,13.3 -13.8,13.3;-16.8,13.8 -13.8,13.8;-11.4,12.4 -10.5,12.2 -8.8,11.4 -8.3,10.1 -5.5,10.3;-13.3,9 -12.5,9.8 -11.4,10 -10.7,9.2 -10.3,8.5;-11.5,6.9 -10.6,7.1 -10.3,8.5 -9.6,8.4 -8.5,7.7 -8.4,7 -7.5,6 -7.5,4.35;-8.3,10.1 -8.5,7.7;-2.8,11 -4.5,9.8 -5.5,10.3;1.6,6.3 1.6,9.5 1.4,11.1 2.4,11.9;-0.3,11.1 0.5,11 1.4,11.1;0.3,15 1,14.5 2.1,13.2 2.4,11.9;15.2,7.6 17,9 19,9 21,9.5 22,10.5;24.2,9.7 25,8 27,5.2 27,4.5;34.1,9.5 34.8,8.4 35.2,5.8 36,4.5;36.7,14.5 36.2,13 35.2,12 34.4,10.5 34.1,9.5;42.4,12.5 41.8,11.2 42.9,10.9 43,9;34,4.2 33,3.5 32,3.5 31,3.7;34,-1 30.5,-1.1;34.5,-10 34.3,-12 35,-14 34.8,-16 35.3,-17.1;33,-14 33.8,-14.6 34.9,-16;33,-14 32,-14.8 30.3,-15.6;20,-18.3 21.5,-18 23.3,-17.5 25.2,-17.8;25.2,-17.8 26.8,-18.1 27.7,-20.5 29.5,-22.2;31.5,-22.4 32,-24.5 31.95,-25.7 32.9,-26.9;27,-28.6 28.5,-28.6 29.4,-29.2 29.5,-30 28,-30.6 27,-29.5 27,-28.6;30.8,-26.8 32,-26.9 31.9,-27.3 31,-27.3 30.8,-26.8;9.4,1 11.3,1 11.3,2.2 9.8,2.3 9.4,1;11.3,-3.9 12.5,-2.3 14.5,-2.4 13.9,-0.6 14.3,1 14,2.2`;
+const bg=el("g");
+BD.split(";").forEach(l=>{const t=l.trim();if(t)el("polyline",{points:t.split(/\s+/).map(q=>{const[a,b]=q.split(",");return X(+a)+","+Y(+b)}).join(" "),class:"bd"},bg)});
+// Zbiorniki wodne: ręcznie odrysowane [lon,lat]
+const LK=[["Morze Kaspijskie","47.5,43 47,44.5 47.8,45.7 49,46.4 51,47 53,46.9 53.2,45.5 51.3,44.5 50.5,44.4 50.3,43 51.2,42.3 52.7,42 52.9,41 53,40 53.8,39 53.9,37.3 52,36.7 50.3,36.9 49,37.6 49,38.5 49.5,40.2 50.3,40.5 49.3,41.2 48.5,41.8"],
+["Jezioro Aralskie","58.5,46.5 60,46.7 61.3,45.8 60.3,44.5 58.7,44.8"],
+["Jezioro Górne","-92,46.8 -90,47.7 -87,48.7 -85,47.5 -84.5,46.6 -87,46.5 -89,46.8"],
+["Jezioro Michigan","-87.5,41.8 -87.8,43 -87,45 -85,46 -85.5,44.8 -86.2,43 -86.5,42"],
+["Jezioro Huron","-84,46 -82,46.1 -80,44.8 -80,44.3 -82.5,43.3 -83.8,43.8 -83.8,45.5"],
+["Jezioro Erie","-83.4,41.7 -82,41.4 -80,42.1 -79,42.8 -81,42.7 -82.5,42 -83.2,42.2"],
+["Jezioro Ontario","-79.8,43.3 -78,43.3 -76.2,43.6 -76.3,44.1 -77.5,43.9 -79,43.9"],
+["Wielkie Jezioro Niedźwiedzie","-125,66.5 -122,67 -119,66.4 -120,65 -123,65"],
+["Wielkie Jezioro Niewolnicze","-117,62.5 -114,62.8 -110,62.8 -111,61.5 -114,61.2 -117,61.2"],
+["Jezioro Athabasca","-110,59.2 -106,59.5 -103,59.3 -106,58.5"],
+["Jezioro Winnipeg","-98,50.4 -96.7,51 -98,53.8 -99.5,53.2 -98.5,52"],
+["Jezioro Nikaragua","-85.9,11.8 -85.2,11.6 -85.7,11.1"],
+["Jezioro Maracaibo","-71.7,10.8 -71.2,10.1 -71.5,9.6 -72,10"],
+["Jezioro Titicaca","-70,-15.2 -69,-15.5 -69.2,-16.6 -69.9,-16"],
+["Jezioro Wiktorii","31.7,-0.2 33.5,0.3 34,-1 33,-2.6 32,-2.3 31.8,-1"],
+["Jezioro Tanganika","29.1,-4.5 29.6,-6.5 30.8,-8.7 31,-8 30.2,-5 29.6,-3.3"],
+["Jezioro Malawi","34.3,-9.5 34.8,-11 35,-13.5 35.2,-14.2 34.4,-14 34.3,-12 34,-10"],
+["Jezioro Czad","14,13.1 14.6,13.4 14.4,12.9 13.8,13"],
+["Jezioro Turkana","35.9,4.5 36.6,4.4 36.2,3.5"],
+["Jezioro Wolta","-0.2,6.3 0.1,7 -0.1,8.3 -0.7,7"],
+["Jezioro Nasera","32.7,22.1 33.3,22.9 32.8,23.9 32.5,22.8"],
+["Jezioro Ładoga","30.3,60.9 31.5,61.8 32.9,61.2 32.6,60.3 31,60"],
+["Jezioro Onega","34.3,61.5 35,62.8 36.5,62.8 36,61.3"],
+["Jezioro Wener","12.3,58.9 13.5,59.5 13.2,58.6 12.8,58.4"],
+["Jezioro Wetter","14.2,57.9 14.7,58.5 14.4,58.7 14,58.3"],
+["Jezioro Pejpus","27.3,58.2 27.5,58.8 28.3,58.3 27.9,57.9"],
+["Bajkał","103.8,51.5 105.5,52.3 108.5,54.3 109.8,55.7 109.3,55 107.5,52.8 105,51.5"],
+["Jezioro Bałchasz","73.5,46.5 75,46.7 77,46.5 78.8,46.6 78.5,46.2 76,45.8 74,46"],
+["Jezioro Issyk-Kul","76,42.6 77.5,42.6 78.3,42.4 77,42.1"],
+["Jezioro Tonle Sap","103.5,12.7 104.5,13 104.2,13.4 103.7,13"],
+["Jezioro Kukunor","99.5,36.8 100.7,37.1 100.6,36.5 99.7,36.3"],
+["Jezioro Van","42.7,38.9 43.5,38.7 43,38.3"],
+["Jezioro Urmia","45,38.2 45.6,37.6 45.3,37.3"],
+["Morze Martwe","35.4,31.6 35.5,31.1 35.4,30.9"]];
+const wg=el("g");
+LK.forEach(([n,c])=>{const q=el("polygon",{points:c.split(" ").map(v=>{const[a,b]=v.split(",");return X(+a)+","+Y(+b)}).join(" "),class:"lake"},wg);
+ q.addEventListener("mouseenter",()=>info.innerHTML="<b>"+n+"</b>")});
+// Nazwy wód: [nazwa, lon, lat, poziom (0 stale,1,2,3), rozmiar]
+const WN=[["Ocean Atlantycki",-35,22,0,22],["Ocean Spokojny",-150,5,0,22],["Ocean Spokojny",172,-20,0,22],["Ocean Indyjski",80,-20,0,22],["Ocean Arktyczny",60,85,0,20],["Ocean Południowy",100,-62,0,18],
+["Morze Śródziemne",18,34.5,1,13],["Morze Czarne",34,43.3,1,12],["Morze Bałtyckie",19.5,57.5,2,10.5],["Morze Północne",3,56,1,12],["Morze Norweskie",2,67,1,12],["Morze Barentsa",40,73,1,12],["Morze Karskie",75,75,1,12],["Morze Czerwone",38,20,1,12],["Morze Arabskie",65,15,1,13],["Zatoka Perska",51.5,27.5,2,10.5],["Zatoka Bengalska",88,14,1,13],["Morze Południowochińskie",113,12,1,13],["Morze Żółte",123,35.5,2,10.5],["Morze Japońskie",135,40,1,12],["Morze Ochockie",150,55,1,12],["Morze Beringa",-175,58,1,12],["Zatoka Hudsona",-85,60,1,12],["Zatoka Meksykańska",-90,25,1,12],["Morze Karaibskie",-75,15,1,12],["Morze Labradorskie",-55,58,2,10.5],["Morze Beauforta",-140,72,2,10.5],["Morze Weddella",-40,-72,2,10.5],["Morze Koralowe",155,-15,1,12],["Morze Tasmana",160,-38,2,10.5],["Wielka Zatoka Australijska",130,-36,2,10.5],["Morze Jawajskie",110,-5,3,10],["Morze Celebes",122,3,3,10],["Morze Śródlądowe",132,34,3,9],["Morze Egejskie",25,38.5,3,10],["Morze Adriatyckie",15,43,3,10],["Zatoka Biskajska",-5,45,2,10.5],["Kanał La Manche",-1,50,3,9],["Morze Irlandzkie",-5.5,53.7,3,9],["Zatoka Botnicka",20,62,3,10],["Zatoka Fińska",25,59.8,3,9],["Morze Białe",39,65.5,3,10],["Morze Azowskie",36.8,46,3,9],["Morze Andamańskie",96,10,3,10],["Zatoka Adeńska",48,12.5,2,10.5],["Zatoka Kalifornijska",-111.5,26,3,10],["Zatoka Alaska",-145,58,2,10.5],["Morze Wschodniochińskie",125,29,2,10.5],["Morze Filipińskie",132,18,1,12],["Morze Banda",127,-6,3,10],["Morze Timor",127,-12,3,10],["Morze Arafura",135,-9,3,10],["Morze Łaptiewów",125,75,2,10.5],["Morze Wschodniosyberyjskie",160,72,2,10.5],["Cieśnina Davisa",-58,67,3,9],["Morze Grenlandzkie",-8,75,2,10.5],["Kanał Mozambicki",41,-18,3,10],["Zatoka Gwinejska",2,2,2,10.5],["Morze Sargassowe",-60,28,2,10.5]];
+// Nazwy państw: [nazwa, lon, lat, poziom]
+const CN=[["Rosja",95,62,1],["Kanada",-105,60,1],["USA",-100,39,1],["Chiny",103,35,1],["Brazylia",-52,-10,1],["Australia",134,-25,1],["Indie",79,22,1],["Argentyna",-65,-35,1],["Kazachstan",67,48,1],["Algieria",3,28,1],["DR Konga",23,-3,1],["Arabia Saudyjska",45,24,1],["Meksyk",-102,24,1],["Indonezja",115,-2,1],["Libia",17,27,1],["Iran",54,32,1],["Mongolia",103,46,1],["Peru",-75,-9,1],["Czad",19,15,1],["Niger",9,17,1],["Angola",17.5,-12,1],["Mali",-4,17,1],["RPA",25,-30,1],["Kolumbia",-73,4,1],["Etiopia",39,8,1],["Egipt",30,26.5,1],["Tanzania",35,-6,1],["Nigeria",8,9.5,1],["Wenezuela",-66,7,1],["Pakistan",69,30,1],["Turcja",35,39,1],["Afganistan",66,34,1],["Sudan",30,15,1],["Mozambik",35,-17,1],["Grenlandia",-42,74,1],
+["Polska",19.4,52,2],["Niemcy",10.3,51,2],["Francja",2.5,46.7,2],["Hiszpania",-3.7,40,2],["Włochy",12.5,43,2],["Wielka Brytania",-2,54,2],["Ukraina",31,49,2],["Szwecja",16,62,2],["Norwegia",9,62,2],["Finlandia",26,63.5,2],["Rumunia",25,45.8,2],["Białoruś",28,53.5,2],["Grecja",22,39,2],["Portugalia",-8,39.7,2],["Austria",14.5,47.5,2],["Czechy",15.5,49.8,2],["Węgry",19.3,47,2],["Szwajcaria",8.2,46.8,2],["Belgia",4.6,50.6,2],["Holandia",5.5,52.2,2],["Dania",9.5,56,2],["Bułgaria",25.2,42.7,2],["Serbia",20.8,44,2],["Litwa",23.9,55.2,2],["Łotwa",25,56.9,2],["Estonia",25.5,58.8,2],["Słowacja",19.5,48.7,2],["Chorwacja",16,45.3,2],["Irlandia",-8,53.2,2],["Maroko",-6,32,2],["Japonia",138,37,2],["Korea Płd.",128,36.5,2],["Korea Płn.",127,40.2,2],["Wietnam",106,16,2],["Tajlandia",101,15,2],["Myanmar",96,21,2],["Malezja",102,4,2],["Filipiny",122,12,2],["Chile",-71,-33,2],["Paragwaj",-58,-23,2],["Boliwia",-64.5,-17,2],["Ekwador",-78,-1.5,2],["Urugwaj",-56,-32.8,2],["Kuba",-79,21.7,2],["Gwatemala",-90.5,15.5,2],["Ghana",-1.2,7.8,2],["Kenia",38,0.5,2],["Uganda",32.5,1.5,2],["Zambia",27.5,-13.5,2],["Zimbabwe",29.8,-19,2],["Namibia",17,-22,2],["Botswana",24,-22,2],["Madagaskar",46.5,-19.5,2],["Irak",43.7,33,2],["Syria",38.5,35,2],["Jemen",47.5,15.8,2],["Oman",56.5,20.5,2],["Turkmenistan",59,39,2],["Uzbekistan",64,41.5,2],["Tunezja",9.3,34,2],["Somalia",46,5,2],["Sudan Płd.",30,7.5,2],["Kamerun",12.5,5.5,2],["Gabon",11.8,-0.8,2],["Kongo",15.2,-1,2],["Mauretania",-10,20,2],["Senegal",-14.5,14.5,2],["Burkina Faso",-1.5,12.3,2],["Laos",103.8,19,2],["Kambodża",105,12.7,2],["Bangladesz",90,24,2],["Nepal",84,28.3,2],["Gruzja",43.5,42,2],["Azerbejdżan",47.7,40.3,2],["Mołdawia",28.5,47.2,2],["Izrael",35,31,2],["Jordania",36.5,31,2],["Kirgistan",74.5,41.5,2],["Tadżykistan",71,38.7,2],["Papua-Nowa Gwinea",144,-6.5,2],["Gujana",-59,4.8,2]];
+const MICRO=[["Andora",1.55,42.5,.25],["Monako",7.4,43.73,.12],["San Marino",12.45,43.94,.15],["Watykan",12.45,41.9,.1],["Liechtenstein",9.55,47.15,.12],["Luksemburg",6.1,49.8,.3],["Malta",14.4,35.9,.2],["Cypr",33,35,.5],["Kuwejt",47.6,29.3,.4],["Katar",51.2,25.3,.45],["Bahrajn",50.55,26,.2],["Palestyna",35.25,31.9,.3],["Rwanda",29.9,-2,.5],["Burundi",29.9,-3.4,.4],["Dżibuti",42.6,11.7,.45],["Gambia",-15.3,13.5,.35],["Komory",43.4,-11.7,.25],["Mauritius",57.55,-20.3,.25],["Seszele",55.5,-4.6,.25],["Wyspy Zielonego Przylądka",-23.6,15.1,.3],["Wyspy Św. Tomasza i Książęca",6.7,0.3,.25],["Malediwy",73.5,3.2,.3],["Brunei",114.7,4.6,.25],["Singapur",103.8,1.35,.2],["Timor Wschodni",125.7,-8.8,.5],["Palau",134.5,7.5,.25],["Mikronezja",158,6.9,.3],["Wyspy Marshalla",171,7.1,.3],["Nauru",166.9,-0.5,.2],["Kiribati",173,1.4,.3],["Tuvalu",179.2,-8.5,.25],["Wyspy Salomona",160,-9,.6],["Vanuatu",167,-15.5,.5],["Fidżi",178,-17.8,.5],["Samoa",-172.3,-13.7,.25],["Tonga",-175.2,-21.2,.25],["Bahamy",-77.5,24.5,.5],["Jamajka",-77.3,18.1,.5],["Trynidad i Tobago",-61.2,10.5,.35],["Barbados",-59.6,13.2,.2],["Grenada",-61.7,12.1,.15],["Saint Lucia",-61,13.9,.15],["Saint Vincent",-61.2,13.2,.15],["Dominika",-61.4,15.4,.15],["Antigua i Barbuda",-61.8,17.1,.15],["Saint Kitts i Nevis",-62.7,17.3,.15]];
+const mg=el("g");MICRO.forEach(m=>el("circle",{cx:X(m[1]),cy:Y(m[2]),r:m[3],class:"mc"},mg));
+CN.push(...MICRO.map(m=>[m[0],m[1],m[2]-m[3]-.7,3]),["Islandia",-18.5,65,2],["Nowa Zelandia",172,-41,2],["Tajwan",121,23.8,2],["Sri Lanka",80.7,7.7,2],["Haiti",-72.9,19.1,2],["Dominikana",-70.4,18.9,2],["Honduras",-86.6,14.8,2],["Nikaragua",-85,12.8,2],["Kostaryka",-84.2,10,2],["Panama",-80.3,8.6,2],["Salwador",-88.9,13.7,3],["Belize",-88.7,17,3],["Gwinea",-11.2,10.7,2],["Gwinea Bissau",-15,12,3],["Sierra Leone",-11.8,8.5,3],["Liberia",-9.4,6.5,3],["Wybrzeże Kości Słoniowej",-5.5,7.6,2],["Togo",1,8.4,3],["Benin",2.3,9.5,3],["Erytrea",38.8,15.5,3],["Malawi",34.3,-13.3,3],["Lesotho",28.2,-29.5,3],["Eswatini",31.5,-26.5,3],["Gwinea Równikowa",10.4,1.7,3],["Rep. Środkowoafrykańska",21,6.5,2],["Zachodnia Sahara",-13.5,24.5,2],["Bośnia i Hercegowina",17.8,44.2,3],["Czarnogóra",19.3,42.8,3],["Kosowo",20.9,42.6,3],["Macedonia Płn.",21.7,41.6,3],["Albania",20,41.1,3],["Liban",35.8,33.9,3],["Zjednoczone Emiraty Arabskie",54.3,23.9,3],["Bhutan",90.4,27.4,3],["Surinam",-56,4,2]);
+const cg2=el("g");
+const cnl=CN.map(c=>{const t=el("text",{x:X(c[1]),y:Y(c[2]),class:"cn"},cg2);t.textContent=c[0];return[t,c[3]]});
+const wnl=WN.map(w=>{const t=el("text",{x:X(w[1]),y:Y(w[2]),class:"wn"+(w[3]==0?" oc":"")},wg);t.textContent=w[0];return[t,w[3],w[4]]});
+const cg=el("g"),texts=[];
+for(const c of CONT){const t=el("text",{x:X(c[1]),y:Y(c[2]),"text-anchor":"middle",class:"cont"},cg);t.textContent=c[0];texts.push([t,6])}
+const pg=el("g");
+const dots=CITIES.map(c=>{const d=el("circle",{cx:X(c[1]),cy:Y(c[2]),class:"city "+(c[3]||"")},pg);
+ const t=el("text",{x:X(c[1])+1.5,y:Y(c[2])+.8,class:"lbl"},pg);t.textContent=c[0];
+ const s=Math.abs(c[2])<1?"":"";d.addEventListener("click",()=>{info.innerHTML="<b>"+c[0]+"</b> — "+Math.abs(c[2]).toFixed(2)+"°"+(c[2]>=0?"N":"S")+", "+Math.abs(c[1]).toFixed(2)+"°"+(c[1]>=0?"E":"W")});
+ return[d,t]});
+// widok
+let vb={x:0,y:0,w:360,h:180};
+const ratio=()=>svg.clientHeight/svg.clientWidth;
+const maxW=()=>Math.max(360,180/ratio());
+function clamp(){vb.w=Math.min(Math.max(vb.w,6),maxW());vb.h=vb.w*ratio();
+ vb.x=vb.w>=360?(360-vb.w)/2:Math.min(Math.max(vb.x,0),360-vb.w);
+ vb.y=vb.h>=180?(180-vb.h)/2:Math.min(Math.max(vb.y,0),180-vb.h)}
+function draw(){clamp();svg.setAttribute("viewBox",`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+ const k=vb.w/svg.clientWidth;
+ dots.forEach(([d,t])=>{d.setAttribute("r",4*k);t.style.fontSize=(13*k)+"px"});
+ texts.forEach(([t])=>t.style.fontSize=(18*k)+"px");
+ const ppd=1/k;cnl.forEach(([t,L])=>{const on=ppd>=(L==1?3.2:L==2?6.5:14);t.style.display=on?"":"none";if(on)t.style.fontSize=(L==1?12:10.5)*k+"px"});
+ wnl.forEach(([t,L,z])=>{const on=ppd>=[0,3.2,6.5,14][L];t.style.display=on?"":"none";if(on)t.style.fontSize=z*k+"px"})}
+function home(){vb.w=maxW();draw()}
+function zoom(f,cx,cy){const nw=Math.min(Math.max(vb.w*f,6),maxW());
+ const px=(cx-vb.x)/vb.w,py=(cy-vb.y)/vb.h;
+ vb.w=nw;vb.h=nw*ratio();vb.x=cx-px*vb.w;vb.y=cy-py*vb.h;draw()}
+const pt=(e)=>{const r=svg.getBoundingClientRect();return[vb.x+(e.clientX-r.left)/r.width*vb.w,vb.y+(e.clientY-r.top)/r.height*vb.h]};
+svg.addEventListener("wheel",e=>{e.preventDefault();const[p,q]=pt(e);
+ const dy=e.deltaMode==1?e.deltaY*16:e.deltaY;zoom(Math.exp(dy*.002),p,q)},{passive:false});
+svg.addEventListener("dblclick",e=>{const[p,q]=pt(e);zoom(.5,p,q)});
+const ptrs=new Map();let drag=null,pinch=null;
+const startDrag=(e)=>{drag={x:e.clientX,y:e.clientY,vx:vb.x,vy:vb.y}};
+const pair=()=>{const[a,b]=[...ptrs.values()];return{d:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)||1,
+ clientX:(a.clientX+b.clientX)/2,clientY:(a.clientY+b.clientY)/2}};
+svg.addEventListener("pointerdown",e=>{ptrs.set(e.pointerId,e);svg.classList.add("drag");
+ if(ptrs.size==1)startDrag(e);else if(ptrs.size==2){drag=null;pinch=pair()}});
+function up(e){ptrs.delete(e.pointerId);pinch=null;
+ if(ptrs.size==1)startDrag([...ptrs.values()][0]);else{drag=null;svg.classList.remove("drag")}}
+addEventListener("pointerup",up);addEventListener("pointercancel",up);
+addEventListener("pointermove",e=>{
+ if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,e);
+ const r=svg.getBoundingClientRect();
+ if(pinch&&ptrs.size==2){const n=pair();
+  zoom(pinch.d/n.d,...pt(pinch));
+  vb.x-=(n.clientX-pinch.clientX)/r.width*vb.w;vb.y-=(n.clientY-pinch.clientY)/r.height*vb.h;
+  pinch=n;draw()}
+ else if(drag&&ptrs.size==1){
+  vb.x=drag.vx-(e.clientX-drag.x)/r.width*vb.w;vb.y=drag.vy-(e.clientY-drag.y)/r.height*vb.h;draw()}});
+svg.addEventListener("pointermove",e=>{if(drag||pinch)return;const[p,q]=pt(e),lo=p-180,la=90-q;
+ if(e.target.tagName!="polygon"&&e.target.tagName!="circle")info.innerHTML=(la>=-90&&la<=90&&lo>=-180&&lo<=180)?Math.abs(la).toFixed(1)+"°"+(la>=0?"N":"S")+", "+Math.abs(lo).toFixed(1)+"°"+(lo>=0?"E":"W"):"";});
+const mid=()=>[vb.x+vb.w/2,vb.y+vb.h/2];
+document.getElementById("zin").onclick=()=>zoom(.6,...mid());
+document.getElementById("zout").onclick=()=>zoom(1/.6,...mid());
+document.getElementById("home").onclick=home;
+addEventListener("resize",()=>{vb.h=vb.w*ratio();draw()});
+home();
+// ===== Okienko z informacjami o kraju (dane zapisane lokalnie w pliku, bez internetu) =====
+// Dane przybliżone (ok. 2024): stolica, ludność, powierzchnia, języki, waluta.
+const DATA=`Rosja|Moskwa|144|17098|rosyjski|rubel rosyjski
+Kanada|Ottawa|40|9985|angielski, francuski|dolar kanadyjski
+USA|Waszyngton|335|9834|angielski|dolar amerykański
+Chiny|Pekin|1410|9597|mandaryński|juan
+Brazylia|Brasília|216|8516|portugalski|real
+Australia|Canberra|26.5|7692|angielski|dolar australijski
+Indie|Nowe Delhi|1430|3287|hindi, angielski|rupia indyjska
+Argentyna|Buenos Aires|46|2780|hiszpański|peso argentyńskie
+Kazachstan|Astana|20|2725|kazachski, rosyjski|tenge
+Algieria|Algier|45.6|2382|arabski, tamazight|dinar algierski
+DR Konga|Kinszasa|102|2345|francuski|frank kongijski
+Arabia Saudyjska|Rijad|36|2150|arabski|rial saudyjski
+Meksyk|Meksyk|128|1964|hiszpański|peso meksykańskie
+Indonezja|Dżakarta|277|1905|indonezyjski|rupia indonezyjska
+Libia|Trypolis|7|1760|arabski|dinar libijski
+Iran|Teheran|89|1648|perski|rial irański
+Mongolia|Ułan Bator|3.4|1564|mongolski|tugrik
+Peru|Lima|34|1285|hiszpański, keczua|sol
+Czad|Ndżamena|18|1284|francuski, arabski|frank CFA
+Niger|Niamey|27|1267|francuski|frank CFA
+Angola|Luanda|36|1247|portugalski|kwanza
+Mali|Bamako|23|1240|francuski|frank CFA
+RPA|Pretoria, Kapsztad, Bloemfontein|60|1221|11 języków urzędowych (m.in. zulu, afrikaans, angielski)|rand
+Kolumbia|Bogota|52|1142|hiszpański|peso kolumbijskie
+Etiopia|Addis Abeba|126|1104|amharski|birr
+Egipt|Kair|112|1002|arabski|funt egipski
+Tanzania|Dodoma|67|945|suahili, angielski|szyling tanzański
+Nigeria|Abudża|224|924|angielski|naira
+Wenezuela|Caracas|28|916|hiszpański|boliwar
+Pakistan|Islamabad|240|882|urdu, angielski|rupia pakistańska
+Turcja|Ankara|85|784|turecki|lira turecka
+Afganistan|Kabul|42|652|paszto, dari|afgani
+Sudan|Chartum|48|1862|arabski, angielski|funt sudański
+Mozambik|Maputo|33|802|portugalski|metical
+Grenlandia|Nuuk|0.057|2166|grenlandzki, duński|korona duńska
+Polska|Warszawa|37|313|polski|złoty
+Niemcy|Berlin|84|358|niemiecki|euro
+Francja|Paryż|68|644|francuski|euro
+Hiszpania|Madryt|48|506|hiszpański|euro
+Włochy|Rzym|59|301|włoski|euro
+Wielka Brytania|Londyn|68|244|angielski|funt szterling
+Ukraina|Kijów|37|604|ukraiński|hrywna
+Szwecja|Sztokholm|10.5|450|szwedzki|korona szwedzka
+Norwegia|Oslo|5.5|385|norweski|korona norweska
+Finlandia|Helsinki|5.6|338|fiński, szwedzki|euro
+Rumunia|Bukareszt|19|238|rumuński|lej rumuński
+Białoruś|Mińsk|9.2|208|białoruski, rosyjski|rubel białoruski
+Grecja|Ateny|10.4|132|grecki|euro
+Portugalia|Lizbona|10.4|92|portugalski|euro
+Austria|Wiedeń|9.1|84|niemiecki|euro
+Czechy|Praga|10.9|79|czeski|korona czeska
+Węgry|Budapeszt|9.6|93|węgierski|forint
+Szwajcaria|Berno|8.8|41|niemiecki, francuski, włoski, romansz|frank szwajcarski
+Belgia|Bruksela|11.7|31|niderlandzki, francuski, niemiecki|euro
+Holandia|Amsterdam|17.9|42|niderlandzki|euro
+Dania|Kopenhaga|5.9|43|duński|korona duńska
+Bułgaria|Sofia|6.4|111|bułgarski|euro (od 2026)
+Serbia|Belgrad|6.7|88|serbski|dinar serbski
+Litwa|Wilno|2.9|65|litewski|euro
+Łotwa|Ryga|1.9|65|łotewski|euro
+Estonia|Tallinn|1.4|45|estoński|euro
+Słowacja|Bratysława|5.4|49|słowacki|euro
+Chorwacja|Zagrzeb|3.9|57|chorwacki|euro
+Irlandia|Dublin|5.3|70|irlandzki, angielski|euro
+Maroko|Rabat|37|447|arabski, tamazight|dirham marokański
+Japonia|Tokio|124|378|japoński|jen
+Korea Płd.|Seul|51.7|100|koreański|won południowokoreański
+Korea Płn.|Pjongjang|26|121|koreański|won północnokoreański
+Wietnam|Hanoi|99|331|wietnamski|dong
+Tajlandia|Bangkok|66|513|tajski|bat
+Myanmar|Naypyidaw|54|677|birmański|kiat
+Malezja|Kuala Lumpur|34|331|malajski|ringgit
+Filipiny|Manila|115|300|filipino, angielski|peso filipińskie
+Chile|Santiago|19.6|756|hiszpański|peso chilijskie
+Paragwaj|Asunción|6.9|407|hiszpański, guarani|guarani
+Boliwia|Sucre, La Paz|12.2|1099|hiszpański i języki rdzennych ludów|boliviano
+Ekwador|Quito|18|284|hiszpański|dolar amerykański
+Urugwaj|Montevideo|3.4|176|hiszpański|peso urugwajskie
+Kuba|Hawana|11|110|hiszpański|peso kubańskie
+Gwatemala|Gwatemala|17.6|109|hiszpański|kecal
+Ghana|Akra|34|239|angielski|cedi
+Kenia|Nairobi|55|580|suahili, angielski|szyling kenijski
+Uganda|Kampala|48|242|angielski, suahili|szyling ugandyjski
+Zambia|Lusaka|20.6|753|angielski|kwacha zambijska
+Zimbabwe|Harare|16.3|391|angielski, shona, ndebele i inne|dolar zimbabwejski (ZiG)
+Namibia|Windhuk|2.6|824|angielski|dolar namibijski
+Botswana|Gaborone|2.6|582|angielski, setswana|pula
+Madagaskar|Antananarywa|30|587|malgaski, francuski|ariary
+Irak|Bagdad|45|438|arabski, kurdyjski|dinar iracki
+Syria|Damaszek|23|185|arabski|funt syryjski
+Jemen|Sana|34|528|arabski|rial jemeński
+Oman|Maskat|4.6|310|arabski|rial omański
+Turkmenistan|Aszchabad|6.5|488|turkmeński|manat turkmeński
+Uzbekistan|Taszkent|36|449|uzbecki|sum
+Tunezja|Tunis|12.1|164|arabski|dinar tunezyjski
+Somalia|Mogadiszu|18|638|somalijski, arabski|szyling somalijski
+Sudan Płd.|Dżuba|11|619|angielski|funt południowosudański
+Kamerun|Jaunde|28|475|francuski, angielski|frank CFA
+Gabon|Libreville|2.4|268|francuski|frank CFA
+Kongo|Brazzaville|6.1|342|francuski|frank CFA
+Mauretania|Nawakszut|4.9|1031|arabski|ugija
+Senegal|Dakar|17.7|197|francuski|frank CFA
+Burkina Faso|Wagadugu|23|274|francuski|frank CFA
+Laos|Wientian|7.6|237|laotański|kip
+Kambodża|Phnom Penh|17|181|khmerski|riel
+Bangladesz|Dhaka|173|148|bengalski|taka
+Nepal|Katmandu|30|147|nepalski|rupia nepalska
+Gruzja|Tbilisi|3.7|70|gruziński|lari
+Azerbejdżan|Baku|10.1|87|azerski|manat azerbejdżański
+Mołdawia|Kiszyniów|2.6|34|rumuński|lej mołdawski
+Izrael|Jerozolima|9.8|22|hebrajski, arabski|szekel
+Jordania|Amman|11.3|89|arabski|dinar jordański
+Kirgistan|Biszkek|7|200|kirgiski, rosyjski|som
+Tadżykistan|Duszanbe|10|143|tadżycki|somoni
+Papua-Nowa Gwinea|Port Moresby|10.3|463|angielski, tok pisin, hiri motu|kina
+Gujana|Georgetown|0.8|215|angielski|dolar gujański
+Islandia|Reykjavik|0.38|103|islandzki|korona islandzka
+Nowa Zelandia|Wellington|5.2|268|angielski, maoryski|dolar nowozelandzki
+Tajwan|Tajpej|23.4|36|mandaryński|nowy dolar tajwański
+Sri Lanka|Kolombo|22|66|syngaleski, tamilski|rupia lankijska
+Haiti|Port-au-Prince|11.7|28|kreolski haitański, francuski|gourde
+Dominikana|Santo Domingo|11.3|49|hiszpański|peso dominikańskie
+Honduras|Tegucigalpa|10.6|112|hiszpański|lempira
+Nikaragua|Managua|7|130|hiszpański|córdoba
+Kostaryka|San José|5.2|51|hiszpański|colón
+Panama|Panama|4.5|76|hiszpański|balboa, dolar amerykański
+Salwador|San Salvador|6.3|21|hiszpański|dolar amerykański
+Belize|Belmopan|0.41|23|angielski|dolar belizeński
+Gwinea|Konakry|14|246|francuski|frank gwinejski
+Gwinea Bissau|Bissau|2.1|36|portugalski|frank CFA
+Sierra Leone|Freetown|8.6|72|angielski|leone
+Liberia|Monrovia|5.4|111|angielski|dolar liberyjski
+Wybrzeże Kości Słoniowej|Jamusukro|29|322|francuski|frank CFA
+Togo|Lomé|8.8|57|francuski|frank CFA
+Benin|Porto Novo|13.7|115|francuski|frank CFA
+Erytrea|Asmara|3.6|118|tigrinia, arabski, angielski|nakfa
+Malawi|Lilongwe|20.9|119|angielski, czewa|kwacha malawijska
+Lesotho|Maseru|2.3|30|sotho, angielski|loti
+Eswatini|Mbabane|1.2|17|suazi, angielski|lilangeni
+Gwinea Równikowa|Malabo|1.7|28|hiszpański, francuski, portugalski|frank CFA
+Rep. Środkowoafrykańska|Bangi|5.6|623|francuski, sango|frank CFA
+Zachodnia Sahara|El Aaiún (sporne)|0.6|266|arabski|dirham marokański
+Bośnia i Hercegowina|Sarajewo|3.2|51|bośniacki, serbski, chorwacki|marka zamienna
+Czarnogóra|Podgorica|0.62|14|czarnogórski|euro
+Kosowo|Prisztina|1.6|11|albański, serbski|euro
+Macedonia Płn.|Skopje|1.8|26|macedoński, albański|denar
+Albania|Tirana|2.8|29|albański|lek
+Liban|Bejrut|5.4|10|arabski|funt libański
+Zjednoczone Emiraty Arabskie|Abu Zabi|10|84|arabski|dirham ZEA
+Bhutan|Thimphu|0.78|38|dzongkha|ngultrum
+Surinam|Paramaribo|0.62|164|niderlandzki|dolar surinamski
+Armenia|Erywań|3|30|ormiański|dram
+Słowenia|Lublana|2.1|20|słoweński|euro
+Andora|Andora la Vella|0.08|0.47|kataloński|euro
+Monako|Monako|0.04|0.002|francuski|euro
+San Marino|San Marino|0.034|0.061|włoski|euro
+Watykan|Watykan|0.0008|0.0004|łacina, włoski|euro
+Liechtenstein|Vaduz|0.04|0.16|niemiecki|frank szwajcarski
+Luksemburg|Luksemburg|0.66|2.6|luksemburski, francuski, niemiecki|euro
+Malta|Valletta|0.54|0.32|maltański, angielski|euro
+Cypr|Nikozja|0.93|9.3|grecki, turecki|euro
+Kuwejt|Kuwejt|4.3|17.8|arabski|dinar kuwejcki
+Katar|Doha|2.7|11.6|arabski|rial katarski
+Bahrajn|Manama|1.5|0.78|arabski|dinar bahrajski
+Palestyna|Ramallah|5.5|6.2|arabski|szekel, dinar jordański
+Rwanda|Kigali|14|26|kinya-rwanda, francuski, angielski|frank rwandyjski
+Burundi|Gitega|13|28|kirundi, francuski|frank burundyjski
+Dżibuti|Dżibuti|1.1|23|francuski, arabski|frank dżibutyjski
+Gambia|Banjul|2.8|11|angielski|dalasi
+Komory|Moroni|0.85|2.2|komoryjski, arabski, francuski|frank komoryjski
+Mauritius|Port Louis|1.26|2|angielski, francuski|rupia maurytyjska
+Seszele|Victoria|0.12|0.46|kreolski seszelski, angielski, francuski|rupia seszelska
+Wyspy Zielonego Przylądka|Praia|0.52|4|portugalski|escudo kapwerdyjskie
+Wyspy Św. Tomasza i Książęca|São Tomé|0.23|1|portugalski|dobra
+Malediwy|Male|0.52|0.3|malediwski|rufija
+Brunei|Bandar Seri Begawan|0.45|5.8|malajski|dolar brunejski
+Singapur|Singapur|5.9|0.73|angielski, malajski, mandaryński, tamilski|dolar singapurski
+Timor Wschodni|Dili|1.4|14.9|tetum, portugalski|dolar amerykański
+Palau|Ngerulmud|0.018|0.46|palauański, angielski|dolar amerykański
+Mikronezja|Palikir|0.115|0.7|angielski|dolar amerykański
+Wyspy Marshalla|Majuro|0.042|0.18|marszalski, angielski|dolar amerykański
+Nauru|Yaren|0.012|0.021|nauruański, angielski|dolar australijski
+Kiribati|Tarawa Południowa|0.13|0.81|gilbertański, angielski|dolar australijski
+Tuvalu|Funafuti|0.011|0.026|tuvalu, angielski|dolar australijski
+Wyspy Salomona|Honiara|0.74|28.9|angielski|dolar Wysp Salomona
+Vanuatu|Port Vila|0.33|12.2|bislama, angielski, francuski|vatu
+Fidżi|Suva|0.93|18.3|angielski, fidżyjski, hindi fidżyjski|dolar fidżyjski
+Samoa|Apia|0.22|2.8|samoański, angielski|tala
+Tonga|Nukuʻalofa|0.1|0.75|tongański, angielski|paʻanga
+Bahamy|Nassau|0.41|13.9|angielski|dolar bahamski
+Jamajka|Kingston|2.8|11|angielski|dolar jamajski
+Trynidad i Tobago|Port of Spain|1.4|5.1|angielski|dolar Trynidadu i Tobago
+Barbados|Bridgetown|0.28|0.43|angielski|dolar barbadoski
+Grenada|St. George's|0.126|0.34|angielski|dolar wschodniokaraibski
+Saint Lucia|Castries|0.18|0.62|angielski|dolar wschodniokaraibski
+Saint Vincent|Kingstown|0.11|0.39|angielski|dolar wschodniokaraibski
+Dominika|Roseau|0.073|0.75|angielski|dolar wschodniokaraibski
+Antigua i Barbuda|Saint John's|0.1|0.44|angielski|dolar wschodniokaraibski
+Saint Kitts i Nevis|Basseterre|0.047|0.26|angielski|dolar wschodniokaraibski`.trim().split("\n").map(l=>{const[n,cap,pop,area,lang,cur]=l.split("|");return{n,cap,pop:+pop,area:+area*1000,lang,cur}});
+const BYNAME=Object.fromEntries(DATA.map(d=>[d.n,d]));
+const MICRO_SET=new Set(MICRO.map(m=>m[0]));
+const ANCHORS=CN.filter(c=>!MICRO_SET.has(c[0])&&BYNAME[c[0]]).map(c=>({d:BYNAME[c[0]],lon:c[1],lat:c[2],r:Math.max(Math.sqrt(BYNAME[c[0]].area/Math.PI)/111,.4)}));
+ANCHORS.push({d:BYNAME["Armenia"],lon:45,lat:40.2,r:.5},{d:BYNAME["Słowenia"],lon:14.8,lat:46.1,r:.4});
+const pop=document.getElementById("pop"),popBody=document.getElementById("popBody");
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num=(n,d=0)=>n.toLocaleString("pl-PL",{maximumFractionDigits:d});
+const people=m=>m>=1?num(m,m>=100?0:1)+" mln":num(Math.round(m*1e6/ (m<.01?1:1000))*(m<.01?1:1000));
+function closePop(){pop.classList.remove("open")}
+document.getElementById("popX").onclick=closePop;
+addEventListener("keydown",e=>{if(e.key==="Escape")closePop()});
+function show(d){
+ const rows=[["Stolica",d.cap],["Ludność",people(d.pop)],["Powierzchnia",num(d.area,d.area<10?3:0)+" km²"],
+  ["Gęstość zaludnienia",num(d.pop*1e6/d.area,1)+" os./km²"],["Języki",d.lang],["Waluta",d.cur]];
+ popBody.innerHTML=`<header><div><h2>${esc(d.n)}</h2></div></header><div class="bd2"><dl>${rows.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl><div class="src">Dane przybliżone, zapisane w pliku.</div></div>`;
+ pop.classList.add("open");pop.scrollTop=0}
+function countryAt(la,lo){
+ if(la<-62)return{n:"Antarktyda",cap:"brak",pop:0,area:14200000,lang:"brak",cur:"brak"};
+ let best=null,bs=1e9;const k=Math.cos(la*Math.PI/180);
+ for(const a of ANCHORS){const dx=(lo-a.lon)*k,dy=la-a.lat,s=Math.hypot(dx,dy)/a.r;if(s<bs){bs=s;best=a.d}}
+ return best}
+// kliknięcie (nie przeciąganie, nie podwójne kliknięcie = zoom)
+let tmr=null,moved=false,sp=null;
+svg.addEventListener("pointerdown",e=>{sp=[e.clientX,e.clientY];moved=false});
+addEventListener("pointermove",e=>{if(sp&&Math.hypot(e.clientX-sp[0],e.clientY-sp[1])>5)moved=true});
+svg.addEventListener("click",e=>{
+ if(moved)return;const t=e.target,cl=t.classList;
+ if(!(cl.contains("land")||cl.contains("bd")||cl.contains("mc")))return;
+ clearTimeout(tmr);
+ if(cl.contains("mc")){const x=+t.getAttribute("cx")-180,y=90-+t.getAttribute("cy");
+  const m=MICRO.reduce((a,b)=>Math.hypot(a[1]-x,a[2]-y)<Math.hypot(b[1]-x,b[2]-y)?a:b);
+  tmr=setTimeout(()=>show(BYNAME[m[0]]),260);return}
+ const[px,py]=pt(e);tmr=setTimeout(()=>{const d=countryAt(90-py,px-180);if(d)show(d)},260)});
+svg.addEventListener("dblclick",()=>clearTimeout(tmr));
+</script>
+</body>
+</html>
